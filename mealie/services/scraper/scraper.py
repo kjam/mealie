@@ -5,7 +5,6 @@ from uuid import uuid4
 from fastapi import HTTPException, status
 from slugify import slugify
 
-from mealie.core.root_logger import get_logger
 from mealie.lang.providers import Translator
 from mealie.pkgs import cache
 from mealie.schema.recipe import Recipe
@@ -48,8 +47,6 @@ async def create_from_html(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, {"details": ParserErrors.BAD_RECIPE_DATA.value})
 
     new_recipe.id = uuid4()
-    logger = get_logger()
-    logger.debug(f"Image {new_recipe.image}")
 
     recipe_data_service = RecipeDataService(new_recipe.id)
 

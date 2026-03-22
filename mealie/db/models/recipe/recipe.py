@@ -14,7 +14,7 @@ from sqlalchemy.orm.session import object_session
 from mealie.db.models._model_utils.auto_init import auto_init
 from mealie.db.models._model_utils.datetime import NaiveDateTime, get_utc_today
 from mealie.db.models._model_utils.guid import GUID
-from mealie.db.models.recipe.ingredient import RecipeIngredientModel
+from mealie.db.models.recipe.ingredient import IngredientUnitModel, RecipeIngredientModel
 
 from .._model_base import BaseMixins, SqlAlchemyBase
 from ..household.household_to_recipe import HouseholdToRecipe
@@ -37,6 +37,10 @@ if TYPE_CHECKING:
     from ..household import Household, ShoppingListItemRecipeReference, ShoppingListRecipeReference
     from ..users import User
     from . import Category, Tag, Tool
+
+from mealie.core.root_logger import get_logger
+
+logger = get_logger()
 
 
 class RecipeModel(SqlAlchemyBase, BaseMixins):
@@ -208,6 +212,9 @@ class RecipeModel(SqlAlchemyBase, BaseMixins):
             self.recipe_instructions = [RecipeInstruction(**step, session=session) for step in recipe_instructions]
 
         if recipe_ingredient is not None:
+            for ingredient in recipe_ingredient:
+                if "unit" in ingredient and ingredient.get("unit"):
+                    ingredient["unit"] = IngredientUnitModel(**ingredient.get("unit"), session=session)
             self.recipe_ingredient = [RecipeIngredientModel(**ingr, session=session) for ingr in recipe_ingredient]
 
         if assets:

@@ -14,11 +14,11 @@ from pydantic import BaseModel, field_validator
 from mealie.core import root_logger
 from mealie.core.config import get_app_settings
 from mealie.pkgs import img
-from mealie.schema.openai._base import OpenAIBase
+from mealie.schema.openai._base import LLMBase
 
 from .._base_service import BaseService
 
-T = TypeVar("T", bound=OpenAIBase)
+T = TypeVar("T", bound=LLMBase)
 logger = root_logger.get_logger(__name__)
 
 
@@ -192,19 +192,22 @@ class OpenAIService(BaseService):
             )
         return "\n".join(content_parts)
 
-    async def _get_raw_response(self, prompt: str, content: list[dict], response_schema: type[T]) -> ChatCompletion:
+    def build_initial_messages(self, prompt: str, content: list[dict]) -> list[dict]:
+        return [
+            {
+                "role": "system",
+                "content": prompt,
+            },
+            {
+                "role": "user",
+                "content": content,
+            },
+        ]
+
+    async def _get_raw_response(self, messages: list[dict], response_schema: type[T]) -> ChatCompletion:
         client = self.get_client()
         return await client.chat.completions.parse(
-            messages=[
-                {
-                    "role": "system",
-                    "content": prompt,
-                },
-                {
-                    "role": "user",
-                    "content": content,
-                },
-            ],
+            messages=messages,
             model=self.model,
             response_format=response_schema,
         )
@@ -212,26 +215,38 @@ class OpenAIService(BaseService):
     async def get_response(
         self,
         prompt: str,
-        message: str,
+        content: str,
         *,
         response_schema: type[T],
         images: list[OpenAIImageBase] | None = None,
     ) -> T | None:
-        """Send data to OpenAI and return the response message content"""
+        """Send data to LLM and return the response message content"""
         if images and not self.enable_image_services:
             self.logger.warning("OpenAI image services are disabled, ignoring images")
             images = None
 
         try:
-            user_messages = [{"type": "text", "text": message}]
+            user_content = [{"type": "text", "text": content}]
             for image in images or []:
-                user_messages.append(image.build_message())
+                user_content.append(image.build_message())
+            messages = self.build_initial_messages(prompt, user_content)
+            response = await self._get_raw_response(messages, response_schema.model_json_schema())
 
-            response = await self._get_raw_response(prompt, user_messages, response_schema)
             if not response.choices:
                 return None
 
             response_text = response.choices[0].message.content
-            return response_schema.parse_openai_response(response_text)
+
+            if isinstance(response_text, str):
+                if "`" in response_text[:10]:
+                    response_text = response_text.lstrip("`").rstrip("`")
+                    if "json" in response_text[:10]:
+                        response_text = response_text.lstrip("json")
+            try:
+                return response_schema.parse_openai_response(response_text)
+            except Exception as e:
+                self.logger.error(e)
+                self.logger.debug(str(response_text))
+                return response_text
         except Exception as e:
             raise Exception(f"OpenAI Request Failed. {e.__class__.__name__}: {e}") from e

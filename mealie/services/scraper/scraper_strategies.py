@@ -15,7 +15,7 @@ from mealie.core.config import get_app_settings
 from mealie.core.root_logger import get_logger
 from mealie.lang.providers import Translator
 from mealie.pkgs import safehttp
-from mealie.schema.openai.general import OpenAIText
+from mealie.schema.openai.recipe import LLMRecipe
 from mealie.schema.recipe.recipe import Recipe, RecipeStep
 from mealie.services.openai import OpenAIService
 from mealie.services.scraper.scraped_extras import ScrapedExtras
@@ -188,6 +188,17 @@ class RecipeScraperPackage(ABCScraperStrategy):
             except TypeError:
                 return []
 
+        def get_ingredients() -> list:
+            if hasattr(scraped_data, "ingredients"):
+                ingredient_data = scraped_data.ingredients
+            else:
+                ingredient_data = scraped_data
+            ingredients = try_get_default(ingredient_data, "recipeIngredient", [""], cleaner.clean_ingredients)
+
+            self.logger.debug(f"Scraped Ingredients: (Type: {type(ingredients)}) \n {ingredients}")
+
+            return ingredients
+
         cook_time = try_get_default(
             None, "performTime", None, cleaner.clean_time, translator=self.translator
         ) or try_get_default(scraped_data.cook_time, "cookTime", None, cleaner.clean_time, translator=self.translator)
@@ -204,13 +215,8 @@ class RecipeScraperPackage(ABCScraperStrategy):
             description=try_get_default(scraped_data.description, "description", "", cleaner.clean_string),
             nutrition=try_get_default(scraped_data.nutrients, "nutrition", None, cleaner.clean_nutrition),
             recipe_yield=try_get_default(scraped_data.yields, "recipeYield", "1", cleaner.clean_string),
-            recipe_ingredient=try_get_default(
-                scraped_data.ingredients,
-                "recipeIngredient",
-                [""],
-                cleaner.clean_ingredients,
-            ),
             recipe_instructions=get_instructions(),
+            recipe_ingredient=get_ingredients(),
             total_time=try_get_default(
                 scraped_data.total_time, "totalTime", None, cleaner.clean_time, translator=self.translator
             ),
@@ -225,6 +231,10 @@ class RecipeScraperPackage(ABCScraperStrategy):
 
     async def scrape_url(self) -> SchemaScraperFactory.SchemaScraper | Any | None:
         recipe_html = await self.get_html(self.url)
+
+        if isinstance(recipe_html, LLMRecipe):
+            # pass through logic
+            return recipe_html
 
         try:
             # scrape_html requires a URL, but we might not have one, so we default to a dummy URL
@@ -261,6 +271,13 @@ class RecipeScraperPackage(ABCScraperStrategy):
 
         if scraped_data is None:
             return None
+        if isinstance(scraped_data, LLMRecipe):
+            # pass through logic
+            recipe = scraped_data.to_recipe()
+            extras = ScrapedExtras()
+            extras.set_tags(scraped_data.tags)
+            extras.set_categories(scraped_data.categories)
+            return recipe, extras
 
         return self.clean_scraper(scraped_data, self.url)
 
@@ -339,14 +356,17 @@ class RecipeScraperOpenAI(RecipeScraperPackage):
         try:
             service = OpenAIService()
             prompt = service.get_prompt("recipes.scrape-recipe")
-
-            response = await service.get_response(prompt, text, response_schema=OpenAIText)
-            if not (response and response.text):
-                raise Exception("OpenAI did not return any data")
-
-            return self.ld_json_to_html(response.text)
+            response = await service.get_response(prompt, text, response_schema=LLMRecipe)
+            if not (response):
+                raise Exception("LLM did not return any data")
+            if hasattr(response, "text"):
+                return self.ld_json_to_html(response.text)
+            else:
+                self.logger.debug(response)
+                return response
+                # TODO: I changed this because often we already have a useful object here. Unsure if that logic is okay.
         except Exception:
-            self.logger.exception(f"OpenAI was unable to extract a recipe from {url}")
+            self.logger.exception(f"LLM was unable to extract a recipe from {url}")
             return ""
 
 

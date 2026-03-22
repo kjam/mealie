@@ -24,6 +24,7 @@ from mealie.core import exceptions
 from mealie.core.dependencies import (
     get_temporary_zip_path,
 )
+from mealie.db.models.recipe import RecipeModel
 from mealie.pkgs import cache
 from mealie.repos.all_repositories import get_repositories
 from mealie.routes._base import controller
@@ -153,6 +154,12 @@ class RecipeController(BaseRecipeController):
             html = None
             url = req.url
 
+        # TODO: how to properly do this? maybe by household?
+        url_exists = self.session.query(RecipeModel.id).where(RecipeModel.org_url == url).scalar()
+        self.logger.debug(url_exists)
+        if url_exists:
+            raise HTTPException(status_code=404, detail=ErrorResponse.respond(message="Recipe Already Scraped"))
+
         try:
             recipe, extras = await create_from_html(url, self.translator, html)
         except ForceTimeoutException as e:
@@ -162,12 +169,10 @@ class RecipeController(BaseRecipeController):
 
         if req.include_tags:
             ctx = ScraperContext(self.repos)
-
             recipe.tags = extras.use_tags(ctx)  # type: ignore
 
         if req.include_categories:
             ctx = ScraperContext(self.repos)
-
             recipe.recipe_category = extras.use_categories(ctx)  # type: ignore
 
         new_recipe = self.service.create_one(recipe)

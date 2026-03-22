@@ -3,18 +3,20 @@ import json
 
 from rapidfuzz import fuzz
 
-from mealie.schema.openai.recipe_ingredient import OpenAIIngredient, OpenAIIngredients
+from mealie.core import root_logger
+from mealie.schema.openai.recipe_ingredient import RecipeIngredient, RecipeIngredients
 from mealie.schema.recipe.recipe_ingredient import (
     CreateIngredientFood,
     CreateIngredientUnit,
     IngredientConfidence,
     ParsedIngredient,
-    RecipeIngredient,
 )
 from mealie.services.openai import OpenAIDataInjection, OpenAIService
 
 from .._base import ABCIngredientParser
 from ..parser_utils import extract_quantity_from_string
+
+logger = root_logger.get_logger(__name__)
 
 
 class OpenAIParser(ABCIngredientParser):
@@ -89,7 +91,7 @@ class OpenAIParser(ABCIngredientParser):
             comment=note_conf,
         )
 
-    def _convert_ingredient(self, original_text: str, openai_ing: OpenAIIngredient) -> ParsedIngredient:
+    def _convert_ingredient(self, original_text: str, openai_ing: RecipeIngredient) -> ParsedIngredient:
         ingredient = RecipeIngredient(
             original_text=original_text,
             quantity=openai_ing.quantity,
@@ -131,14 +133,14 @@ class OpenAIParser(ABCIngredientParser):
             n = 1
         return [messages[i : i + n] for i in range(0, len(messages), n)]
 
-    async def _parse(self, ingredients: list[str]) -> OpenAIIngredients:
+    async def _parse(self, ingredients: list[str]) -> list[RecipeIngredient]:
         service = OpenAIService()
         prompt = self._get_prompt(service)
 
         # chunk ingredients and send each chunk to its own worker
         ingredient_chunks = self._chunk_messages(ingredients, n=service.workers)
         tasks = [
-            service.get_response(prompt, json.dumps(chunk, separators=(",", ":")), response_schema=OpenAIIngredients)
+            service.get_response(prompt, json.dumps(chunk, separators=(",", ":")), response_schema=RecipeIngredients)
             for chunk in ingredient_chunks
         ]
 
@@ -152,9 +154,13 @@ class OpenAIParser(ABCIngredientParser):
         if not responses:
             raise Exception("No response from OpenAI")
 
-        return OpenAIIngredients(
-            ingredients=[ingredient for response in responses for ingredient in response.ingredients]
-        )
+        ingredients = []
+        for response in responses:
+            if isinstance(response, str):
+                response = json.loads(response)
+            for item in response:
+                ingredients.append(RecipeIngredient(**item))
+        return ingredients
 
     async def parse_one(self, ingredient_string: str) -> ParsedIngredient:
         items = await self.parse([ingredient_string])
@@ -162,13 +168,12 @@ class OpenAIParser(ABCIngredientParser):
 
     async def parse(self, ingredients: list[str]) -> list[ParsedIngredient]:
         response = await self._parse(ingredients)
-        if len(response.ingredients) != len(ingredients):
+        if len(response) != len(ingredients):
             raise ValueError(
-                "OpenAI returned an unexpected number of ingredients. "
-                f"Expected {len(ingredients)}, got {len(response.ingredients)}"
+                f"OpenAI returned an unexpected number of ingredients. Expected {len(ingredients)}, got {len(response)}"
             )
 
         return [
             self._convert_ingredient(original_text, ing)
-            for original_text, ing in zip(ingredients, response.ingredients, strict=True)
+            for original_text, ing in zip(ingredients, response, strict=True)
         ]

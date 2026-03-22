@@ -21,7 +21,7 @@ from mealie.repos.all_repositories import get_repositories
 from mealie.repos.repository_factory import AllRepositories
 from mealie.repos.repository_generic import RepositoryGeneric
 from mealie.schema.household.household import HouseholdInDB, HouseholdRecipeUpdate
-from mealie.schema.openai.recipe import OpenAIRecipe
+from mealie.schema.openai.recipe import LLMRecipe
 from mealie.schema.recipe.recipe import CreateRecipe, Recipe, create_recipe_slug
 from mealie.schema.recipe.recipe_ingredient import RecipeIngredient
 from mealie.schema.recipe.recipe_notes import RecipeNote
@@ -321,7 +321,7 @@ class RecipeService(RecipeServiceBase):
         return recipe
 
     async def create_from_images(self, images: list[UploadFile], translate_language: str | None = None) -> Recipe:
-        openai_recipe_service = OpenAIRecipeService(self.repos, self.user, self.household, self.translator)
+        openai_recipe_service = LLMRecipeService(self.repos, self.user, self.household, self.translator)
         with get_temporary_path() as temp_path:
             local_images: list[Path] = []
             for image in images:
@@ -563,8 +563,8 @@ class RecipeService(RecipeServiceBase):
         return t_service.render(recipe, template)
 
 
-class OpenAIRecipeService(RecipeServiceBase):
-    def _convert_recipe(self, openai_recipe: OpenAIRecipe) -> Recipe:
+class LLMRecipeService(RecipeServiceBase):
+    def _convert_recipe(self, openai_recipe: LLMRecipe) -> Recipe:
         return Recipe(
             user_id=self.user.id,
             group_id=self.user.group_id,
@@ -577,16 +577,13 @@ class OpenAIRecipeService(RecipeServiceBase):
             prep_time=openai_recipe.prep_time,
             perform_time=openai_recipe.perform_time,
             recipe_ingredient=[
-                RecipeIngredient(title=ingredient.title, note=ingredient.text)
+                RecipeIngredient(
+                    quantity=ingredient.quantity, unit=ingredient.unit, food=ingredient.food, note=ingredient.note
+                )
                 for ingredient in openai_recipe.ingredients
-                if ingredient.text
             ],
-            recipe_instructions=[
-                RecipeStep(title=instruction.title, text=instruction.text)
-                for instruction in openai_recipe.instructions
-                if instruction.text
-            ],
-            notes=[RecipeNote(title=note.title or "", text=note.text) for note in openai_recipe.notes if note.text],
+            recipe_instructions=[RecipeStep(title="", text=instruction) for instruction in openai_recipe.instructions],
+            notes=[RecipeNote(note) for note in openai_recipe.notes],
         )
 
     async def build_recipe_from_images(self, images: list[Path], translate_language: str | None) -> Recipe:
@@ -610,7 +607,7 @@ class OpenAIRecipeService(RecipeServiceBase):
             response = await openai_service.get_response(
                 prompt,
                 message,
-                response_schema=OpenAIRecipe,
+                response_schema=LLMRecipe,
                 images=openai_images,
             )
             if not response:

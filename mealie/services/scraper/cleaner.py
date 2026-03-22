@@ -49,8 +49,11 @@ def clean(recipe_data: Recipe | dict, translator: Translator, url=None) -> Recip
     if not isinstance(recipe_data, dict):
         # format the recipe like a scraped dictionary
         recipe_data_dict = recipe_data.model_dump(by_alias=True)
-        recipe_data_dict["recipeIngredient"] = [ing.display for ing in recipe_data.recipe_ingredient]
-
+        if hasattr(recipe_data, "recipe_ingredient") and isinstance(recipe_data.recipe_ingredient, list):
+            recipe_data_dict["recipeIngredient"] = [
+                (lambda ing: ing if isinstance(ing, dict) or isinstance(ing, str) else ing.display)(ing)
+                for ing in recipe_data.recipe_ingredient
+            ]
         recipe_data = recipe_data_dict
 
     recipe_data["slug"] = slugify(recipe_data.get("name", ""))
@@ -281,6 +284,9 @@ def clean_ingredients(ingredients: list | str | None, default: list | None = Non
             for ing in ingredients:
                 if isinstance(ing, dict):
                     cleaned_ingredients.append({clean_string(k): clean_string(v) for k, v in ing.items()})
+                    for ingredient in cleaned_ingredients:
+                        if "quantity" in ingredient:
+                            ingredient["quantity"] = clean_float(ingredient["quantity"])
                 else:
                     cleaned_ingredients.append(clean_string(ing))
             return cleaned_ingredients
@@ -308,6 +314,25 @@ def clean_int(val: str | int | None, min: int | None = None, max: int | None = N
         return None
 
     return val
+
+
+def clean_float(val: str) -> float | None:
+    if val is None or isinstance(val, float):
+        return val
+
+    if "/" in val:
+        try:
+            ints = val.split("/")
+            if len(ints) == 2 and ints[0].isnumeric() and ints[1].isnumeric() and ints[1] != "0":
+                return ints[0] / ints[1]
+        except Exception:
+            return 0.0
+
+    try:
+        return float(val)
+    except Exception:
+        pass
+    return 0.0
 
 
 def clean_notes(notes: typing.Any) -> list[dict] | None:

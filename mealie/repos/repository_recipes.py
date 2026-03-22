@@ -50,6 +50,15 @@ class RepositoryRecipes(HouseholdRepositoryGeneric[Recipe, RecipeModel]):
         self.user_id = user_id
         return self
 
+    def url_exists(self, url: str) -> bool:
+        """Returns true if user already has that URL scraped."""
+        user_household_subquery = sa.select(User.household_id).where(User.id == self.user_id).scalar_subquery()
+        return (
+            sa.select(RecipeModel)
+            .where(RecipeModel.org_url == url, HouseholdToRecipe.household_id == user_household_subquery)
+            .exists()
+        )
+
     def _get_last_made_col_alias(self) -> sa.ColumnElement | None:
         """Computed last_made which uses `HouseholdToRecipe.last_made` for the user's household, otherwise None"""
 
