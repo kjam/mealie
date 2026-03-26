@@ -432,6 +432,10 @@
     "recipekeeper": {
       "title": "Recipe Keeper",
       "description-long": "Mealie can import recipes from Recipe Keeper. Export your recipes in zip format, then upload the .zip file below."
+    },
+    "notion": {
+      "title": "Notion",
+      "description-long": "Mealie can import recipes from Notion. Export your recipes from Notion as Markdown files, zip them up, and upload the .zip file below."
     }
   },
   "new-recipe": {

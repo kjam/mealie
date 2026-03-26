@@ -1,6 +1,6 @@
 from typing import Any
 
-from pydantic import Field, RootModel, field_validator
+from pydantic import AliasChoices, Field, RootModel, field_validator
 
 from mealie.core.root_logger import get_logger
 
@@ -24,7 +24,7 @@ class RecipeIngredient(LLMBase):
     )
     food: str | None = Field(
         None,
-        alias="name",
+        alias=AliasChoices("name", "food"),
         description="The ingredient itself, e.g., 'onions' or 'chicken breast'.",
     )
     note: str | None = Field(
@@ -40,7 +40,6 @@ class RecipeIngredient(LLMBase):
     def coerce_str_float(cls, v: Any) -> Any:
         from services.scraper.cleaner import clean_float
 
-        logger.debug(v)
         if isinstance(v, str):
             try:
                 return float(v)

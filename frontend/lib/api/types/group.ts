@@ -15,7 +15,8 @@ export type SupportedMigrations =
   | "plantoeat"
   | "myrecipebox"
   | "recipekeeper"
-  | "cookn";
+  | "cookn"
+  | "notion";
 
 export interface CreateGroupPreferences {
   privateGroup?: boolean;

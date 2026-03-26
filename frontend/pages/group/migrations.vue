@@ -125,6 +125,7 @@ const MIGRATIONS = {
   recipekeeper: "recipekeeper",
   tandoor: "tandoor",
   cookn: "cookn",
+  notion: "notion",
 };
 
 export default defineNuxtComponent({
@@ -189,6 +190,10 @@ export default defineNuxtComponent({
       {
         text: i18n.t("migration.cookn.title"),
         value: MIGRATIONS.cookn,
+      },
+      {
+        text: i18n.t("migration.notion.title"),
+        value: MIGRATIONS.notion,
       },
     ];
     const _content: Record<string, MigrationContent> = {
@@ -427,6 +432,34 @@ export default defineNuxtComponent({
               { title: "temp_unit_equivalent.dsv", icon: $globals.icons.codeJson },
               { title: "temp_unit.dsv", icon: $globals.icons.codeJson },
               { title: "images", icon: $globals.icons.fileImage },
+            ],
+          },
+        ],
+      },
+      [MIGRATIONS.notion]: {
+        text: i18n.t("migration.notion.description-long"),
+        acceptedFileType: ".zip",
+        tree: [
+          {
+            icon: $globals.icons.zip,
+            title: "Notion Export.zip",
+            children: [
+              {
+                title: "Recipe Name",
+                icon: $globals.icons.folderOutline,
+                children: [
+                  { title: "Recipe Name.md", icon: $globals.icons.code },
+                  { title: "Recipe Name.jpg", icon: $globals.icons.fileImage },
+                ],
+              },
+              {
+                title: "Another Recipe",
+                icon: $globals.icons.folderOutline,
+                children: [
+                  { title: "Another Recipe.md", icon: $globals.icons.code },
+                  { title: "Another Recipe.png", icon: $globals.icons.fileImage },
+                ],
+              },
             ],
           },
         ],

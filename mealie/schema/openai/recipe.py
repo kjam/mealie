@@ -2,12 +2,8 @@ import re
 
 from pydantic import AliasChoices, Field, field_validator, model_validator
 
-from mealie.core.root_logger import get_logger
-
 from ._base import LLMBase
 from .recipe_ingredient import RecipeIngredient
-
-logger = get_logger()
 
 
 def normalize_key(key: str) -> str:
@@ -115,7 +111,7 @@ class LLMRecipe(LLMBase):
 
     tags: list[str] = Field(
         default_factory=list,
-        alias="keywords",
+        alias=AliasChoices("keywords", "tags"),
         description="List of recipe tags, such as simple, easy, one-pot, date-night, etc.",
     )
 
@@ -129,6 +125,8 @@ class LLMRecipe(LLMBase):
     def parse_image(cls, v):
         if isinstance(v, list) and len(v) > 0:
             return v[0]
+        elif not v:
+            v = ""
         return v
 
     @field_validator("tags", mode="before")
@@ -180,5 +178,5 @@ class LLMRecipe(LLMBase):
             perform_time=self.perform_time,
             recipe_ingredient=ingredients,
             recipe_instructions=[RecipeStep(title="", text=instruction) for instruction in self.instructions],
-            notes=[RecipeNote(note) for note in self.notes],
+            notes=[RecipeNote(title="", text=note) for note in self.notes],
         )

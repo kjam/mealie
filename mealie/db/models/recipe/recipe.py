@@ -14,7 +14,7 @@ from sqlalchemy.orm.session import object_session
 from mealie.db.models._model_utils.auto_init import auto_init
 from mealie.db.models._model_utils.datetime import NaiveDateTime, get_utc_today
 from mealie.db.models._model_utils.guid import GUID
-from mealie.db.models.recipe.ingredient import IngredientUnitModel, RecipeIngredientModel
+from mealie.db.models.recipe.ingredient import RecipeIngredientModel
 
 from .._model_base import BaseMixins, SqlAlchemyBase
 from ..household.household_to_recipe import HouseholdToRecipe
@@ -212,10 +212,15 @@ class RecipeModel(SqlAlchemyBase, BaseMixins):
             self.recipe_instructions = [RecipeInstruction(**step, session=session) for step in recipe_instructions]
 
         if recipe_ingredient is not None:
-            for ingredient in recipe_ingredient:
-                if "unit" in ingredient and ingredient.get("unit"):
-                    ingredient["unit"] = IngredientUnitModel(**ingredient.get("unit"), session=session)
-            self.recipe_ingredient = [RecipeIngredientModel(**ingr, session=session) for ingr in recipe_ingredient]
+            parsed = []
+            for item in recipe_ingredient:
+                try:
+                    ingredient = RecipeIngredientModel(**item, session=session)
+                    parsed.append(ingredient)
+                except Exception as e:
+                    logger.error(f"could not make ingredient {item}")
+                    logger.error(e)
+            self.recipe_ingredient = parsed
 
         if assets:
             self.assets = [RecipeAsset(**a) for a in assets]

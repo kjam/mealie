@@ -52,11 +52,15 @@ class RepositoryRecipes(HouseholdRepositoryGeneric[Recipe, RecipeModel]):
 
     def url_exists(self, url: str) -> bool:
         """Returns true if user already has that URL scraped."""
-        user_household_subquery = sa.select(User.household_id).where(User.id == self.user_id).scalar_subquery()
-        return (
-            sa.select(RecipeModel)
-            .where(RecipeModel.org_url == url, HouseholdToRecipe.household_id == user_household_subquery)
-            .exists()
+        if self.user_id:
+            user_household_subquery = sa.select(User.household_id).where(User.id == self.user_id).scalar_subquery()
+            return self.session.scalar(
+                sa.select(sa.func.count())
+                .select_from(RecipeModel)
+                .where(RecipeModel.org_url == url, HouseholdToRecipe.household_id == user_household_subquery)
+            )
+        return self.session.scalar(
+            sa.select(sa.func.count()).select_from(RecipeModel).where(RecipeModel.org_url == url)
         )
 
     def _get_last_made_col_alias(self) -> sa.ColumnElement | None:

@@ -96,9 +96,9 @@ class OpenAIService(BaseService):
         self.get_client = lambda: AsyncOpenAI(
             base_url=settings.OPENAI_BASE_URL,
             api_key=settings.OPENAI_API_KEY,
-            timeout=settings.OPENAI_REQUEST_TIMEOUT,
-            default_headers=settings.OPENAI_CUSTOM_HEADERS,
-            default_query=settings.OPENAI_CUSTOM_PARAMS,
+            # timeout=settings.OPENAI_REQUEST_TIMEOUT,
+            # default_headers=settings.OPENAI_CUSTOM_HEADERS,
+            # default_query=settings.OPENAI_CUSTOM_PARAMS,
         )
 
         super().__init__()
@@ -230,7 +230,7 @@ class OpenAIService(BaseService):
             for image in images or []:
                 user_content.append(image.build_message())
             messages = self.build_initial_messages(prompt, user_content)
-            response = await self._get_raw_response(messages, response_schema.model_json_schema())
+            response = await self._get_raw_response(messages, response_schema)
 
             if not response.choices:
                 return None
