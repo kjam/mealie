@@ -6,6 +6,10 @@ services:
       context: ../
       target: production
       dockerfile: ./docker/Dockerfile
+    
+    env_file:
+      - ./.env
+
     restart: always
     volumes:
       - mealie-data:/app/data/
@@ -14,25 +18,36 @@ services:
     environment:
       ALLOW_SIGNUP: "false"
       LOG_LEVEL: "DEBUG"
-
-      DB_ENGINE: sqlite # Optional: 'sqlite', 'postgres'
+      DB_ENGINE: 'postgres' # Optional: 'sqlite', 'postgres'
       # =====================================
       # Postgres Config
       POSTGRES_USER: mealie
       POSTGRES_PASSWORD: mealie
-      POSTGRES_SERVER: postgres
+      POSTGRES_SERVER: ml_postgres
       POSTGRES_PORT: 5432
       POSTGRES_DB: mealie
-      # =====================================
-      # Email Configuration
-      # SMTP_HOST=
-      # SMTP_PORT=587
-      # SMTP_FROM_NAME=Mealie
-      # SMTP_AUTH_STRATEGY=TLS # Options: 'TLS', 'SSL', 'NONE'
-      # SMTP_FROM_EMAIL=
-      # SMTP_USER=
-      # SMTP_PASSWORD=
+    depends_on:
+      ml_postgres:
+        condition: service_healthy
+
+  ml_postgres:
+    container_name: ml_postgres
+    image: postgres:17
+    restart: always
+    volumes:
+      - mealie-pgdata:/var/lib/postgresql/data
+    environment:
+      POSTGRES_PASSWORD: mealie
+      POSTGRES_USER: mealie
+      PGUSER: mealie
+      POSTGRES_DB: mealie
+    healthcheck:
+      test: ["CMD", "pg_isready"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
 
 volumes:
+  mealie-pgdata:
   mealie-data:
     driver: local
