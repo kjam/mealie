@@ -38,7 +38,7 @@ class RecipeIngredient(LLMBase):
 
     @field_validator("quantity", mode="before")
     def coerce_str_float(cls, v: Any) -> Any:
-        from services.scraper.cleaner import clean_float
+        from mealie.services.scraper.cleaner import clean_float
 
         if isinstance(v, str):
             try:
