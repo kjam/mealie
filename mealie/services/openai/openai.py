@@ -192,11 +192,11 @@ class OpenAIService(BaseService):
             )
         return "\n".join(content_parts)
 
-    def build_initial_messages(self, prompt: str, content: list[dict]) -> list[dict]:
+    def build_initial_messages(self, prompt: str, content: list[dict], response_schema: type[T]) -> list[dict]:
         return [
             {
                 "role": "system",
-                "content": prompt,
+                "content": prompt.format(model_json_schema=response_schema.model_json_schema()),
             },
             {
                 "role": "user",
@@ -204,13 +204,9 @@ class OpenAIService(BaseService):
             },
         ]
 
-    async def _get_raw_response(self, messages: list[dict], response_schema: type[T]) -> ChatCompletion:
+    async def _get_raw_response(self, messages: list[dict]) -> ChatCompletion:
         client = self.get_client()
-        return await client.chat.completions.parse(
-            messages=messages,
-            model=self.model,
-            response_format=response_schema,
-        )
+        return await client.chat.completions.parse(messages=messages, model=self.model)
 
     async def get_response(
         self,
@@ -229,8 +225,9 @@ class OpenAIService(BaseService):
             user_content = [{"type": "text", "text": content}]
             for image in images or []:
                 user_content.append(image.build_message())
-            messages = self.build_initial_messages(prompt, user_content)
-            response = await self._get_raw_response(messages, response_schema)
+            messages = self.build_initial_messages(prompt, user_content, response_schema)
+            self.logger.error(messages)
+            response = await self._get_raw_response(messages)
 
             if not response.choices:
                 return None
